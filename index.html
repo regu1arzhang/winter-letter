@@ -1,13 +1,103 @@
 <!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1b3853"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.png"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>和你</title>
 <style>*{box-sizing:border-box}body{margin:0;color:white;background:#193856;display:grid;place-items:center;height:100vh;height:100dvh;text-align:center;font-family:STFangsong,FangSong,serif}main{height:100%;width:min(100%,52vh);background:radial-gradient(ellipse at bottom,#e6eaf1,#678eae 38%,#173351 95%);position:relative;overflow:hidden}form{position:absolute;top:15%;width:100%;z-index:1}small{letter-spacing:.28em;color:#f9e7bf}h1{font-size:44px;letter-spacing:.32em;font-weight:400;margin:4vh auto 2vh;text-indent:.32em}p{letter-spacing:.15em}input,button{display:block;border-radius:32px;font-family:inherit;font-size:16px;width:73%;padding:14px;margin:14px auto;border:1px solid #fff9;text-align:center}input{background:#15345355;color:white;margin-top:6vh}input::placeholder{color:#f5f6fa}button{color:#244462;background:#fff5e1;cursor:pointer}aside,output{font:13px/1.8 sans-serif;display:block;color:white}svg{position:absolute;bottom:0;left:0;width:100%}iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#182d40}footer{position:absolute;bottom:max(7px,env(safe-area-inset-bottom));left:0;width:100%;font:11px/1.45 Georgia,serif;color:#244365}footer a{color:inherit;text-underline-offset:2px}footer a:focus-visible{outline:2px solid currentColor}@media(max-height:650px){form{top:6%}input{margin-top:3vh}h1{margin:2vh auto}main svg{bottom:8px}}@media(max-height:500px){main{width:100%;overflow:auto}form{position:relative;top:auto;padding:12px 0}footer{position:relative;bottom:auto;background:#fff9}main svg{display:none}}</style>
-<main><form><small>✦　冬日来信　✦</small><h1>和你</h1><p>关于我们的第一个春夏秋冬</p><input required placeholder="输入这封信的口令" aria-label="口令" type=password autocomplete=off autocapitalize=none spellcheck=false><button>重新遇见你</button><output></output><aside>正在准备离线阅读…</aside></form>
+<main><form><small>✦　冬日来信　✦</small><h1>和你</h1><p>关于我们的第一个春夏秋冬</p><input required placeholder="输入这封信的口令" aria-label="口令" type=password autocomplete=off autocapitalize=none spellcheck=false><button>重新遇见你</button><output></output><aside>正在取信…</aside></form>
 <svg viewBox="0 0 400 210"><path fill="#fbfcff66" d="M0 140L92 51 165 135 266 65 400 155V210H0"/><path fill="#e6f2ff" d="M0 155Q90 135 180 160T400 140V210H0"/><g fill="white"><circle cx="63" cy="32" r="2"/><circle cx="134" cy="84" r="3"/><circle cx="322" cy="38" r="2"/></g><image href="icon.png" x="156" y="86" width="88" height="88" style="clip-path:circle(49%)"/></svg><footer>♪ <a href="https://www.scottbuckley.com.au/library/first-snow/" target="_blank" rel="noopener noreferrer">First Snow · Scott Buckley</a>　<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></footer></main>
 <script>
 const statusLine=document.querySelector('aside'),message=document.querySelector('output');
-(async()=>{try{await navigator.serviceWorker.register('./sw.js');await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(reject,45000))]);const ok=await caches.match(new URL('./story.bin',location.href).href);if(!ok)throw Error();statusLine.textContent='已存到这台设备 · 可离线阅读'}catch{statusLine.textContent='离线未就绪，请保持联网'}})();
+const base=new URL('.',location.href);
+const vault='winter-saved:'+base.pathname+':3';
+const file=new URL('story.bin?v=3',base).href;
+const storage=(async()=>{try{return await caches.open(vault)}catch{return null}})();
+let pending;
+const worker=(async()=>{
+ try{
+  await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+  await navigator.serviceWorker.ready;
+  return true;
+ }catch{return false}
+})();
+async function fetchLetter(){
+ const cache=await storage;
+ const copy=await cache?.match(file).catch(()=>null);
+ if(copy){
+  statusLine.textContent='已从本机读取 · 等你拆信';
+  return copy.arrayBuffer();
+ }
+ statusLine.textContent='正在取信…';
+ const response=await fetch(file,{cache:'force-cache',signal:typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(35000):undefined});
+ if(!response.ok)throw Error('offline');
+ const total=Number(response.headers.get('Content-Length'));
+ let bytes;
+ if(response.body?.getReader){
+  const stream=response.body.getReader(),parts=[];
+  let size=0;
+  for(;;){
+   const {done,value}=await stream.read();
+   if(done)break;
+   parts.push(value);size+=value.byteLength;
+   if(total)statusLine.textContent='正在取信 · '+Math.min(100,Math.round(100*size/total))+'%';
+  }
+  bytes=await new Blob(parts).arrayBuffer();
+ }else bytes=await response.arrayBuffer();
+ if(!bytes.byteLength||(total&&total!==bytes.byteLength))throw Error('incomplete');
+ statusLine.textContent='信已送达 · 等你拆信';
+ if(cache)cache.put(file,new Response(bytes)).catch(()=>{});
+ return bytes;
+}
+function prepare(){
+ if(!pending)pending=fetchLetter().catch(e=>{pending=null;statusLine.textContent='取信失败 · 点按钮重试';throw e});
+ return pending;
+}
+const queue=["tiles/445d5ea15e358c87825d3e6c.bin","tiles/d7af4fc51cc2fb0fe775b9f7.bin","tiles/02df6ab7037c456489e45202.bin","tiles/4cf94fb0409527f5e5964eec.bin","tiles/9b78e9ad149d9c79cccd1fad.bin","tiles/39e7167ed48fd800d6c15dff.bin","tiles/6584c08426b0626eded5a655.bin","tiles/65662ecf8e3235d6bac27945.bin","tiles/b8e89e955cf805e3d57190d2.bin","tiles/514076a75ed00856d0a9ab94.bin","tiles/d6821c52d573707915b64fb3.bin","tiles/ab1d49b2baf818d33fd66491.bin","tiles/96f53d4b2ae408d57240276b.bin","tiles/8116266d4b785b6f82ed214d.bin"];
+const preloads=new Map();
+let opened=false,count=0;
+function tile(path,reload=false){
+ const url=new URL(path,base).href;
+ if(!reload && preloads.has(url))return preloads.get(url);
+ const task=(async()=>{
+  const cache=await storage;
+  if(!reload&&cache){
+   const copy=await cache.match(url).catch(()=>null);
+   if(copy)return copy.arrayBuffer();
+  }
+  const res=await fetch(url,{cache:reload?'reload':'force-cache',signal:typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(35000):undefined});
+  if(!res.ok)throw Error('image');
+  const bytes=await res.arrayBuffer();
+  if(cache)cache.put(url,new Response(bytes)).catch(()=>{});
+  return bytes;
+ })();
+ preloads.set(url,task);
+ task.catch(()=>preloads.delete(url));
+ return task;
+}
+window.winterTile=tile;
+async function warm(){
+ while(!opened&&queue.length){
+  try{
+   await tile(queue.shift());
+   count++;
+   if(!opened)statusLine.textContent=count===14?'插图和纪念卡已就绪 · 等你拆信':'可以拆信了 · 插图 '+Math.min(15,count+2)+' / 15';
+  }catch{}
+ }
+}
+prepare().then(()=>{warm();warm()}).catch(()=>{});
+
 async function unlock(data,pw){
 const c=crypto.subtle,raw=await c.importKey('raw',new TextEncoder().encode(pw.trim()),'PBKDF2',false,['deriveKey']);
 const key=await c.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:data.slice(0,16)},raw,{name:'AES-GCM',length:256},false,['decrypt']);
 return new TextDecoder().decode(await c.decrypt({name:'AES-GCM',iv:data.slice(16,28)},key,data.slice(28)))}
-document.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target;message.textContent='正在拆信…';try{const res=await fetch('./story.bin?v=2');if(!res.ok)throw Error();const html=await unlock(await res.arrayBuffer(),f.querySelector('input').value);const frame=document.createElement('iframe');frame.title='和你';frame.srcdoc=html;document.body.replaceChildren(frame)}catch{message.textContent='未能拆信，请检查口令和网络。'}};
+document.querySelector('form').onsubmit=async e=>{
+ e.preventDefault();
+ const f=e.target,btn=f.querySelector('button');
+ if(btn.disabled)return;
+ btn.disabled=true;message.textContent='正在拆信…';
+ try{
+  const html=await unlock(await prepare(),f.querySelector('input').value);
+  const frame=document.createElement('iframe');frame.title='和你';frame.srcdoc=html;
+  opened=true;f.reset();document.body.replaceChildren(frame);pending=null;
+ }catch(err){
+  message.textContent=err.name==='OperationError'?'口令不对，再想一想。':'未能拆信，请检查网络后重试。';
+  btn.disabled=false;
+ }
+};
 </script></html>
