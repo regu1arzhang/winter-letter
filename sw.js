@@ -1,6 +1,6 @@
 const scope=new URL(self.registration.scope);
 const prefix='winter-letter:'+scope.pathname+':';
-const id=prefix+'20261227-01';
+const id=prefix+'20261227-02';
 const urls=['./','./manifest.webmanifest','./icon.png','./story.bin'].map(x=>new URL(x,scope).href);
 self.oninstall=e=>e.waitUntil((async()=>{
  const cache=await caches.open(id);
