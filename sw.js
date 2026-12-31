@@ -1,16 +1,16 @@
 const scope=new URL(self.registration.scope);
 const prefix='winter-letter:'+scope.pathname+':';
-const id=prefix+'4';
+const id=prefix+'5';
 const files=['./','./manifest.webmanifest','./icon.png'].map(x=>new URL(x,scope).href);
 const music=new URL('first-snow.mp3',scope).href;
 const lengthMP3=8538080;
 self.oninstall=e=>e.waitUntil((async()=>{
  const cache=await caches.open(id);
- const res=await fetch(files[0],{cache:'no-cache'});
- if(!res.ok||!(await res.clone().text()).includes('id="winter-post"'))throw Error('Waiting for new edition');
+ const res=await fetch(files[0]+'?v=1231',{cache:'no-cache'});
+ if(!res.ok||!(await res.clone().text()).includes('winter-20261231-065838'))throw Error('Waiting for new edition');
  await cache.put(files[0],res);
  await Promise.all(files.slice(1).map(url=>cache.add(url).catch(()=>{})));
- const song=await caches.match(music,{cacheName:prefix+'3'}).catch(()=>null);
+ const song=await caches.match(music,{cacheName:prefix+'4'}).catch(()=>null);
  if(song)await cache.put(music,song).catch(()=>{});
  await self.skipWaiting();
 })());
